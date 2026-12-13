@@ -1,0 +1,33 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: current
+      - name: Detect Fabric versions for Minecraft 26.3
+        run: |
+          MC=26.3
+          API=$(curl -s "https://api.modrinth.com/v2/project/fabric-api/version?game_versions=%5B%22$MC%22%5D&loaders=%5B%22fabric%22%5D" | jq -r '.[0].version_number')
+          LOADER=$(curl -s https://meta.fabricmc.net/v2/versions/loader | jq -r '[.[]|select(.stable)][0].version')
+          LOOM=$(curl -s https://maven.fabricmc.net/net/fabricmc/fabric-loom/maven-metadata.xml | grep -oP '(?<=<latest>)[^<]+')
+          echo "api=$API loader=$LOADER loom=$LOOM"
+          sed -i "s/^minecraft_version=.*/minecraft_version=$MC/" gradle.properties
+          if [ -n "$API" ] && [ "$API" != "null" ]; then sed -i "s/^fabric_api_version=.*/fabric_api_version=$API/" gradle.properties; fi
+          if [ -n "$LOADER" ] && [ "$LOADER" != "null" ]; then sed -i "s/^loader_version=.*/loader_version=$LOADER/" gradle.properties; fi
+          if [ -n "$LOOM" ]; then sed -i "s/^loom_version=.*/loom_version=$LOOM/" gradle.properties; fi
+          cat gradle.properties
+      - run: gradle build --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loadingvideo-jar
+          path: build/libs/*.jar
